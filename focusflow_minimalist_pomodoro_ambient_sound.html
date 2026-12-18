@@ -1,0 +1,1385 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>FocusFlow — Minimalist Pomodoro & Ambient Sound</title>
+  <style>
+    /* ==========================================================================
+       CSS Variables & Theme Configuration
+       ========================================================================== */
+    :root {
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+      /* Dark Theme (Default) */
+      --bg-body: #0f1115;
+      --bg-card: #161920;
+      --bg-elevated: #1e222b;
+      --bg-input: #12151b;
+      --border-subtle: rgba(255, 255, 255, 0.08);
+      --border-hover: rgba(255, 255, 255, 0.16);
+
+      --text-primary: #f3f4f6;
+      --text-secondary: #9ca3af;
+      --text-muted: #6b7280;
+
+      /* Mode Accent Colors */
+      --accent: #6366f1;       /* Focus Indigo */
+      --accent-soft: rgba(99, 102, 241, 0.15);
+      --accent-glow: rgba(99, 102, 241, 0.35);
+
+      --ring-track: rgba(255, 255, 255, 0.06);
+      --danger: #ef4444;
+      --danger-soft: rgba(239, 68, 68, 0.15);
+      --success: #10b981;
+
+      --shadow-card: 0 24px 48px -12px rgba(0, 0, 0, 0.55);
+      --radius-lg: 24px;
+      --radius-md: 14px;
+      --radius-sm: 10px;
+      --transition: 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    [data-theme="light"] {
+      --bg-body: #f4f6f9;
+      --bg-card: #ffffff;
+      --bg-elevated: #f1f3f7;
+      --bg-input: #f8f9fb;
+      --border-subtle: rgba(0, 0, 0, 0.08);
+      --border-hover: rgba(0, 0, 0, 0.16);
+
+      --text-primary: #111827;
+      --text-secondary: #4b5563;
+      --text-muted: #9ca3af;
+
+      --ring-track: rgba(0, 0, 0, 0.06);
+      --shadow-card: 0 20px 40px -12px rgba(0, 0, 0, 0.08);
+    }
+
+    /* Mode-specific accent overrides */
+    [data-mode="focus"] {
+      --accent: #6366f1;
+      --accent-soft: rgba(99, 102, 241, 0.14);
+      --accent-glow: rgba(99, 102, 241, 0.3);
+    }
+    [data-mode="short"] {
+      --accent: #10b981;
+      --accent-soft: rgba(16, 185, 129, 0.14);
+      --accent-glow: rgba(16, 185, 129, 0.3);
+    }
+    [data-mode="long"] {
+      --accent: #0ea5e9;
+      --accent-soft: rgba(14, 165, 233, 0.14);
+      --accent-glow: rgba(14, 165, 233, 0.3);
+    }
+
+    /* ==========================================================================
+       Reset & Base Layout
+       ========================================================================== */
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: var(--font-sans);
+      background-color: var(--bg-body);
+      color: var(--text-primary);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px 16px;
+      line-height: 1.5;
+      transition: background-color var(--transition), color var(--transition);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    button, input {
+      font-family: inherit;
+      color: inherit;
+    }
+
+    button {
+      cursor: pointer;
+      border: none;
+      background: none;
+      transition: all var(--transition);
+    }
+
+    button:focus-visible, input:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    /* ==========================================================================
+       Main Card Container
+       ========================================================================== */
+    .app-card {
+      width: 100%;
+      max-width: 460px;
+      background-color: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      padding: 28px;
+      box-shadow: var(--shadow-card);
+      transition: background-color var(--transition), border-color var(--transition), box-shadow var(--transition);
+    }
+
+    /* Header */
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 24px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 1.125rem;
+      letter-spacing: -0.02em;
+    }
+
+    .brand-icon {
+      width: 28px;
+      height: 28px;
+      border-radius: 9px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: background-color var(--transition), color var(--transition);
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .session-badge {
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: var(--text-secondary);
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-subtle);
+      padding: 6px 11px;
+      border-radius: 999px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .session-badge span {
+      color: var(--accent);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .icon-btn {
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-secondary);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .icon-btn:hover {
+      color: var(--text-primary);
+      border-color: var(--border-hover);
+      transform: translateY(-1px);
+    }
+
+    /* Mode Selector Tabs */
+    .mode-tabs {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      background: var(--bg-elevated);
+      padding: 4px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border-subtle);
+      margin-bottom: 28px;
+    }
+
+    .mode-tab {
+      padding: 9px 8px;
+      border-radius: var(--radius-sm);
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: var(--text-secondary);
+      text-align: center;
+    }
+
+    .mode-tab:hover {
+      color: var(--text-primary);
+    }
+
+    .mode-tab.active {
+      background: var(--bg-card);
+      color: var(--accent);
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+    }
+
+    /* Circular SVG Timer */
+    .timer-wrapper {
+      position: relative;
+      width: 240px;
+      height: 240px;
+      margin: 0 auto 24px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .timer-svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      transform: rotate(-90deg);
+    }
+
+    .ring-bg {
+      fill: none;
+      stroke: var(--ring-track);
+      stroke-width: 8;
+    }
+
+    .ring-progress {
+      fill: none;
+      stroke: var(--accent);
+      stroke-width: 8;
+      stroke-linecap: round;
+      transition: stroke-dashoffset 0.6s linear, stroke var(--transition);
+      filter: drop-shadow(0 0 8px var(--accent-glow));
+    }
+
+    .timer-display {
+      text-align: center;
+      z-index: 1;
+      padding: 0 16px;
+    }
+
+    .timer-time {
+      font-family: var(--font-mono);
+      font-size: 3.1rem;
+      font-weight: 700;
+      letter-spacing: -0.04em;
+      line-height: 1.1;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .timer-status {
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      font-weight: 600;
+      color: var(--text-muted);
+      margin-top: 6px;
+    }
+
+    .active-task-pill {
+      margin-top: 8px;
+      font-size: 0.78rem;
+      color: var(--accent);
+      max-width: 165px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      margin-left: auto;
+      margin-right: auto;
+      min-height: 18px;
+    }
+
+    /* Controls */
+    .controls {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      margin-bottom: 14px;
+    }
+
+    .btn-primary {
+      height: 50px;
+      padding: 0 32px;
+      border-radius: 999px;
+      background: var(--accent);
+      color: #ffffff;
+      font-size: 0.95rem;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      box-shadow: 0 8px 20px -6px var(--accent-glow);
+    }
+
+    .btn-primary:hover {
+      filter: brightness(1.08);
+      transform: translateY(-1px);
+    }
+
+    .btn-primary:active {
+      transform: translateY(0);
+    }
+
+    .btn-secondary {
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-secondary);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .btn-secondary:hover {
+      color: var(--text-primary);
+      border-color: var(--border-hover);
+    }
+
+    .shortcuts-hint {
+      text-align: center;
+      font-size: 0.72rem;
+      color: var(--text-muted);
+      margin-bottom: 24px;
+    }
+
+    .shortcuts-hint kbd {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-subtle);
+      border-radius: 5px;
+      padding: 1px 5px;
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      color: var(--text-secondary);
+    }
+
+    /* Divider */
+    .divider {
+      height: 1px;
+      background: var(--border-subtle);
+      margin: 20px 0;
+    }
+
+    /* Section Headers */
+    .section-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+    }
+
+    .section-title {
+      font-size: 0.8rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--text-secondary);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    /* Ambient Sound Panel */
+    .sound-controls {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .sound-toggles {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .sound-btn {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 10px 12px;
+      border-radius: var(--radius-md);
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-subtle);
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: var(--text-secondary);
+    }
+
+    .sound-btn:hover {
+      border-color: var(--border-hover);
+      color: var(--text-primary);
+    }
+
+    .sound-btn.active {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    .volume-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      color: var(--text-muted);
+      font-size: 0.78rem;
+    }
+
+    .volume-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      flex: 1;
+      height: 5px;
+      border-radius: 999px;
+      background: var(--ring-track);
+      outline: none;
+    }
+
+    .volume-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 15px;
+      height: 15px;
+      border-radius: 50%;
+      background: var(--accent);
+      cursor: pointer;
+      box-shadow: 0 0 0 3px var(--accent-soft);
+      transition: transform 0.15s ease;
+    }
+
+    .volume-slider::-webkit-slider-thumb:hover {
+      transform: scale(1.15);
+    }
+
+    .volume-slider::-moz-range-thumb {
+      width: 15px;
+      height: 15px;
+      border: none;
+      border-radius: 50%;
+      background: var(--accent);
+      cursor: pointer;
+    }
+
+    /* Task List Panel */
+    .task-form {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .task-input {
+      flex: 1;
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 10px 14px;
+      font-size: 0.88rem;
+      color: var(--text-primary);
+      transition: border-color var(--transition);
+    }
+
+    .task-input::placeholder {
+      color: var(--text-muted);
+    }
+
+    .task-input:focus {
+      outline: none;
+      border-color: var(--accent);
+    }
+
+    .btn-add {
+      padding: 0 16px;
+      border-radius: var(--radius-md);
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-size: 0.85rem;
+      font-weight: 600;
+      border: 1px solid transparent;
+    }
+
+    .btn-add:hover {
+      background: var(--accent);
+      color: #ffffff;
+    }
+
+    .task-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-height: 220px;
+      overflow-y: auto;
+      padding-right: 2px;
+    }
+
+    .task-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 12px;
+      border-radius: var(--radius-md);
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-subtle);
+      cursor: pointer;
+      transition: all var(--transition);
+    }
+
+    .task-item:hover {
+      border-color: var(--border-hover);
+    }
+
+    .task-item.active-task {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+    }
+
+    .task-check {
+      width: 20px;
+      height: 20px;
+      border-radius: 6px;
+      border: 2px solid var(--text-muted);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      color: #ffffff;
+      transition: all var(--transition);
+    }
+
+    .task-item.completed .task-check {
+      background: var(--success);
+      border-color: var(--success);
+    }
+
+    .task-text {
+      flex: 1;
+      font-size: 0.88rem;
+      word-break: break-word;
+    }
+
+    .task-item.completed .task-text {
+      text-decoration: line-through;
+      color: var(--text-muted);
+    }
+
+    .task-delete {
+      width: 26px;
+      height: 26px;
+      border-radius: 7px;
+      color: var(--text-muted);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .task-delete:hover {
+      background: var(--danger-soft);
+      color: var(--danger);
+    }
+
+    .task-empty {
+      text-align: center;
+      font-size: 0.82rem;
+      color: var(--text-muted);
+      padding: 14px 8px;
+      border: 1px dashed var(--border-subtle);
+      border-radius: var(--radius-md);
+    }
+
+    .clear-done-btn {
+      font-size: 0.72rem;
+      font-weight: 600;
+      color: var(--text-muted);
+    }
+
+    .clear-done-btn:hover {
+      color: var(--danger);
+    }
+
+    /* Toast Notification */
+    .toast {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%) translateY(20px);
+      background: var(--bg-card);
+      color: var(--text-primary);
+      border: 1px solid var(--accent);
+      padding: 10px 18px;
+      border-radius: 999px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      box-shadow: var(--shadow-card);
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.3s ease;
+      z-index: 100;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* Custom Scrollbar */
+    .task-list::-webkit-scrollbar {
+      width: 5px;
+    }
+    .task-list::-webkit-scrollbar-thumb {
+      background: var(--border-hover);
+      border-radius: 999px;
+    }
+
+    /* Mobile Adjustments */
+    @media (max-width: 480px) {
+      .app-card {
+        padding: 20px;
+        border-radius: 20px;
+      }
+      .timer-wrapper {
+        width: 210px;
+        height: 210px;
+      }
+      .timer-time {
+        font-size: 2.7rem;
+      }
+    }
+  </style>
+</head>
+<body data-mode="focus">
+  <main class="app-card">
+    <!-- Header -->
+    <header class="header">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="9"></circle>
+            <polyline points="12 7 12 12 15.5 14"></polyline>
+          </svg>
+        </div>
+        <span>FocusFlow</span>
+      </div>
+
+      <div class="header-actions">
+        <div class="session-badge" title="Completed focus sessions today">
+          Today: <span id="sessionCount">0</span>
+        </div>
+        <button id="themeToggle" class="icon-btn" aria-label="Toggle dark/light theme" title="Toggle theme">
+          <!-- Sun / Moon swapped by JS -->
+          <svg id="themeIcon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="5"></circle>
+            <line x1="12" y1="1" x2="12" y2="3"></line>
+            <line x1="12" y1="21" x2="12" y2="23"></line>
+            <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+            <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+            <line x1="1" y1="12" x2="3" y2="12"></line>
+            <line x1="21" y1="12" x2="23" y2="12"></line>
+            <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+            <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Mode Tabs -->
+    <nav class="mode-tabs" role="tablist" aria-label="Timer Modes">
+      <button class="mode-tab active" data-mode="focus" role="tab" aria-selected="true">Focus</button>
+      <button class="mode-tab" data-mode="short" role="tab" aria-selected="false">Short Break</button>
+      <button class="mode-tab" data-mode="long" role="tab" aria-selected="false">Long Break</button>
+    </nav>
+
+    <!-- Circular SVG Progress Ring Timer -->
+    <section class="timer-wrapper" aria-live="polite">
+      <svg class="timer-svg" viewBox="0 0 240 240">
+        <circle class="ring-bg" cx="120" cy="120" r="108"></circle>
+        <circle id="progressRing" class="ring-progress" cx="120" cy="120" r="108"></circle>
+      </svg>
+      <div class="timer-display">
+        <div id="timeDisplay" class="timer-time">25:00</div>
+        <div id="statusLabel" class="timer-status">Ready</div>
+        <div id="activeTaskLabel" class="active-task-pill"></div>
+      </div>
+    </section>
+
+    <!-- Timer Controls -->
+    <div class="controls">
+      <button id="resetBtn" class="btn-secondary" aria-label="Reset timer" title="Reset (R)">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 12a9 9 0 1 0 3-6.7L3 8"></path>
+          <path d="M3 3v5h5"></path>
+        </svg>
+      </button>
+
+      <button id="startPauseBtn" class="btn-primary" aria-label="Start or pause timer">
+        <svg id="playPauseIcon" width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+          <polygon points="6 4 20 12 6 20 6 4"></polygon>
+        </svg>
+        <span id="startPauseText">Start</span>
+      </button>
+
+      <button id="skipBtn" class="btn-secondary" aria-label="Skip to next mode" title="Skip">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <polygon points="5 4 15 12 5 20 5 4"></polygon>
+          <line x1="19" y1="5" x2="19" y2="19"></line>
+        </svg>
+      </button>
+    </div>
+
+    <p class="shortcuts-hint">
+      Press <kbd>Space</kbd> to start/pause &middot; <kbd>R</kbd> to reset
+    </p>
+
+    <div class="divider"></div>
+
+    <!-- Ambient Sound Synthesizer -->
+    <section aria-label="Ambient Sound">
+      <div class="section-header">
+        <h2 class="section-title">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M9 18V5l12-2v13"></path>
+            <circle cx="6" cy="18" r="3"></circle>
+            <circle cx="18" cy="16" r="3"></circle>
+          </svg>
+          Ambient Sound
+        </h2>
+      </div>
+      <div class="sound-controls">
+        <div class="sound-toggles">
+          <button id="rainBtn" class="sound-btn" aria-pressed="false">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M16 13v8"></path>
+              <path d="M8 13v8"></path>
+              <path d="M12 15v8"></path>
+              <path d="M20 16.58A5 5 0 0 0 18 7h-1.26A8 8 0 1 0 4 15.25"></path>
+            </svg>
+            Soft Rain
+          </button>
+          <button id="droneBtn" class="sound-btn" aria-pressed="false">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M2 12c2-4 4-4 6 0s4 4 6 0 4-4 6 0"></path>
+            </svg>
+            Warm Drone
+          </button>
+        </div>
+        <div class="volume-row">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+            <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+          </svg>
+          <input id="volumeSlider" class="volume-slider" type="range" min="0" max="1" step="0.01" value="0.45" aria-label="Ambient sound volume">
+          <span id="volumeLabel">45%</span>
+        </div>
+      </div>
+    </section>
+
+    <div class="divider"></div>
+
+    <!-- Task List -->
+    <section aria-label="Task List">
+      <div class="section-header">
+        <h2 class="section-title">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="9 11 12 14 22 4"></polyline>
+            <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path>
+          </svg>
+          Tasks
+        </h2>
+        <button id="clearDoneBtn" class="clear-done-btn" style="display: none;">Clear completed</button>
+      </div>
+
+      <form id="taskForm" class="task-form">
+        <input id="taskInput" class="task-input" type="text" placeholder="What are you focusing on?" maxlength="100" autocomplete="off">
+        <button type="submit" class="btn-add">Add</button>
+      </form>
+
+      <ul id="taskList" class="task-list"></ul>
+    </section>
+  </main>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    (() => {
+      "use strict";
+
+      /* ======================================================================
+         Constants & State
+         ====================================================================== */
+      const MODES = {
+        focus: { label: "Focus", duration: 25 * 60 },
+        short: { label: "Short Break", duration: 5 * 60 },
+        long:  { label: "Long Break", duration: 15 * 60 }
+      };
+
+      const STORAGE_KEYS = {
+        theme: "focusflow_theme",
+        tasks: "focusflow_tasks",
+        activeTaskId: "focusflow_active_task",
+        sessions: "focusflow_sessions"
+      };
+
+      const RING_RADIUS = 108;
+      const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
+
+      let state = {
+        mode: "focus",
+        totalSeconds: MODES.focus.duration,
+        remainingSeconds: MODES.focus.duration,
+        isRunning: false,
+        intervalId: null,
+        tasks: [],
+        activeTaskId: null,
+        sessionsToday: 0
+      };
+
+      /* ======================================================================
+         DOM References
+         ====================================================================== */
+      const el = {
+        html: document.documentElement,
+        body: document.body,
+        themeToggle: document.getElementById("themeToggle"),
+        themeIcon: document.getElementById("themeIcon"),
+        sessionCount: document.getElementById("sessionCount"),
+        modeTabs: document.querySelectorAll(".mode-tab"),
+        progressRing: document.getElementById("progressRing"),
+        timeDisplay: document.getElementById("timeDisplay"),
+        statusLabel: document.getElementById("statusLabel"),
+        activeTaskLabel: document.getElementById("activeTaskLabel"),
+        startPauseBtn: document.getElementById("startPauseBtn"),
+        playPauseIcon: document.getElementById("playPauseIcon"),
+        startPauseText: document.getElementById("startPauseText"),
+        resetBtn: document.getElementById("resetBtn"),
+        skipBtn: document.getElementById("skipBtn"),
+        rainBtn: document.getElementById("rainBtn"),
+        droneBtn: document.getElementById("droneBtn"),
+        volumeSlider: document.getElementById("volumeSlider"),
+        volumeLabel: document.getElementById("volumeLabel"),
+        taskForm: document.getElementById("taskForm"),
+        taskInput: document.getElementById("taskInput"),
+        taskList: document.getElementById("taskList"),
+        clearDoneBtn: document.getElementById("clearDoneBtn"),
+        toast: document.getElementById("toast")
+      };
+
+      el.progressRing.style.strokeDasharray = `${RING_CIRCUMFERENCE} ${RING_CIRCUMFERENCE}`;
+
+      /* ======================================================================
+         Toast Helper
+         ====================================================================== */
+      let toastTimeout = null;
+      function showToast(message) {
+        el.toast.textContent = message;
+        el.toast.classList.add("show");
+        clearTimeout(toastTimeout);
+        toastTimeout = setTimeout(() => {
+          el.toast.classList.remove("show");
+        }, 2800);
+      }
+
+      /* ======================================================================
+         Theme Management
+         ====================================================================== */
+      function setTheme(theme) {
+        el.html.setAttribute("data-theme", theme);
+        try { localStorage.setItem(STORAGE_KEYS.theme, theme); } catch (_) {}
+        if (theme === "dark") {
+          el.themeIcon.innerHTML = `
+            <circle cx="12" cy="12" r="5"></circle>
+            <line x1="12" y1="1" x2="12" y2="3"></line>
+            <line x1="12" y1="21" x2="12" y2="23"></line>
+            <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+            <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+            <line x1="1" y1="12" x2="3" y2="12"></line>
+            <line x1="21" y1="12" x2="23" y2="12"></line>
+            <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+            <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+          `;
+        } else {
+          el.themeIcon.innerHTML = `
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+          `;
+        }
+      }
+
+      function initTheme() {
+        let saved = "dark";
+        try { saved = localStorage.getItem(STORAGE_KEYS.theme) || "dark"; } catch (_) {}
+        setTheme(saved);
+      }
+
+      el.themeToggle.addEventListener("click", () => {
+        const current = el.html.getAttribute("data-theme");
+        setTheme(current === "dark" ? "light" : "dark");
+      });
+
+      /* ======================================================================
+         Session Counter (Resets Daily)
+         ====================================================================== */
+      function getTodayKey() {
+        return new Date().toISOString().slice(0, 10);
+      }
+
+      function loadSessions() {
+        try {
+          const data = JSON.parse(localStorage.getItem(STORAGE_KEYS.sessions) || "{}");
+          if (data.date === getTodayKey()) {
+            state.sessionsToday = Number(data.count) || 0;
+          } else {
+            state.sessionsToday = 0;
+          }
+        } catch (_) {
+          state.sessionsToday = 0;
+        }
+        el.sessionCount.textContent = state.sessionsToday;
+      }
+
+      function incrementSessions() {
+        state.sessionsToday += 1;
+        el.sessionCount.textContent = state.sessionsToday;
+        try {
+          localStorage.setItem(STORAGE_KEYS.sessions, JSON.stringify({
+            date: getTodayKey(),
+            count: state.sessionsToday
+          }));
+        } catch (_) {}
+      }
+
+      /* ======================================================================
+         Timer Engine
+         ====================================================================== */
+      function formatTime(sec) {
+        const m = Math.floor(sec / 60);
+        const s = sec % 60;
+        return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+      }
+
+      function updateTimerUI() {
+        const timeStr = formatTime(state.remainingSeconds);
+        el.timeDisplay.textContent = timeStr;
+        document.title = `${timeStr} — ${MODES[state.mode].label} | FocusFlow`;
+
+        const progress = state.remainingSeconds / state.totalSeconds;
+        const offset = RING_CIRCUMFERENCE * (1 - progress);
+        el.progressRing.style.strokeDashoffset = offset;
+
+        if (state.isRunning) {
+          el.statusLabel.textContent = state.mode === "focus" ? "Focusing..." : "Resting...";
+          el.startPauseText.textContent = "Pause";
+          el.playPauseIcon.innerHTML = `<rect x="6" y="4" width="4" height="16" rx="1"></rect><rect x="14" y="4" width="4" height="16" rx="1"></rect>`;
+        } else {
+          el.statusLabel.textContent = state.remainingSeconds === state.totalSeconds ? "Ready" : "Paused";
+          el.startPauseText.textContent = "Start";
+          el.playPauseIcon.innerHTML = `<polygon points="6 4 20 12 6 20 6 4"></polygon>`;
+        }
+      }
+
+      function switchMode(mode) {
+        pauseTimer();
+        state.mode = mode;
+        state.totalSeconds = MODES[mode].duration;
+        state.remainingSeconds = MODES[mode].duration;
+        el.body.setAttribute("data-mode", mode);
+
+        el.modeTabs.forEach((tab) => {
+          const isActive = tab.dataset.mode === mode;
+          tab.classList.toggle("active", isActive);
+          tab.setAttribute("aria-selected", String(isActive));
+        });
+
+        updateTimerUI();
+      }
+
+      function startTimer() {
+        if (state.isRunning) return;
+        if (state.remainingSeconds <= 0) {
+          state.remainingSeconds = state.totalSeconds;
+        }
+        state.isRunning = true;
+        state.intervalId = setInterval(() => {
+          state.remainingSeconds -= 1;
+          if (state.remainingSeconds <= 0) {
+            state.remainingSeconds = 0;
+            updateTimerUI();
+            handleTimerComplete();
+          } else {
+            updateTimerUI();
+          }
+        }, 1000);
+        updateTimerUI();
+      }
+
+      function pauseTimer() {
+        state.isRunning = false;
+        if (state.intervalId) {
+          clearInterval(state.intervalId);
+          state.intervalId = null;
+        }
+        updateTimerUI();
+      }
+
+      function toggleTimer() {
+        if (state.isRunning) pauseTimer();
+        else startTimer();
+      }
+
+      function resetTimer() {
+        pauseTimer();
+        state.remainingSeconds = state.totalSeconds;
+        updateTimerUI();
+      }
+
+      function skipMode() {
+        if (state.mode === "focus") {
+          const next = (state.sessionsToday > 0 && state.sessionsToday % 4 === 0) ? "long" : "short";
+          switchMode(next);
+        } else {
+          switchMode("focus");
+        }
+      }
+
+      function handleTimerComplete() {
+        pauseTimer();
+        playChime();
+
+        if (state.mode === "focus") {
+          incrementSessions();
+          showToast("Focus session complete! Time for a break.");
+          const next = state.sessionsToday % 4 === 0 ? "long" : "short";
+          switchMode(next);
+        } else {
+          showToast("Break finished! Ready to focus?");
+          switchMode("focus");
+        }
+      }
+
+      el.modeTabs.forEach((tab) => {
+        tab.addEventListener("click", () => switchMode(tab.dataset.mode));
+      });
+      el.startPauseBtn.addEventListener("click", toggleTimer);
+      el.resetBtn.addEventListener("click", resetTimer);
+      el.skipBtn.addEventListener("click", skipMode);
+
+      // Keyboard Shortcuts: Space = Start/Pause, R = Reset
+      document.addEventListener("keydown", (e) => {
+        if (["INPUT", "TEXTAREA"].includes(document.activeElement.tagName)) return;
+        if (e.code === "Space") {
+          e.preventDefault();
+          toggleTimer();
+        } else if (e.key.toLowerCase() === "r" && !e.metaKey && !e.ctrlKey) {
+          e.preventDefault();
+          resetTimer();
+        }
+      });
+
+      /* ======================================================================
+         Web Audio API Ambient Sound Synthesizer & Chime
+         ====================================================================== */
+      let audioCtx = null;
+      let masterGain = null;
+      let rainNode = null;
+      let droneNodes = null;
+
+      function ensureAudioCtx() {
+        if (!audioCtx) {
+          const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+          audioCtx = new AudioContextClass();
+          masterGain = audioCtx.createGain();
+          masterGain.gain.value = Number(el.volumeSlider.value);
+          masterGain.connect(audioCtx.destination);
+        }
+        if (audioCtx.state === "suspended") {
+          audioCtx.resume();
+        }
+      }
+
+      // Soft Rain (Brown/Pink filtered noise buffer)
+      function startRain() {
+        ensureAudioCtx();
+        if (rainNode) return;
+
+        const bufferSize = 2 * audioCtx.sampleRate;
+        const noiseBuffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+        const output = noiseBuffer.getChannelData(0);
+        let lastOut = 0.0;
+        for (let i = 0; i < bufferSize; i++) {
+          const white = Math.random() * 2 - 1;
+          output[i] = (lastOut + 0.02 * white) / 1.02;
+          lastOut = output[i];
+          output[i] *= 3.0; // Normalize gain
+        }
+
+        const source = audioCtx.createBufferSource();
+        source.buffer = noiseBuffer;
+        source.loop = true;
+
+        const lowpass = audioCtx.createBiquadFilter();
+        lowpass.type = "lowpass";
+        lowpass.frequency.value = 900;
+
+        const highpass = audioCtx.createBiquadFilter();
+        highpass.type = "highpass";
+        highpass.frequency.value = 180;
+
+        const rainGain = audioCtx.createGain();
+        rainGain.gain.setValueAtTime(0.001, audioCtx.currentTime);
+        rainGain.gain.exponentialRampToValueAtTime(0.5, audioCtx.currentTime + 0.6);
+
+        source.connect(lowpass);
+        lowpass.connect(highpass);
+        highpass.connect(rainGain);
+        rainGain.connect(masterGain);
+
+        source.start();
+        rainNode = { source, gain: rainGain };
+      }
+
+      function stopRain() {
+        if (!rainNode) return;
+        const { source, gain } = rainNode;
+        const now = audioCtx.currentTime;
+        gain.gain.cancelScheduledValues(now);
+        gain.gain.setValueAtTime(gain.gain.value, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+        setTimeout(() => {
+          try { source.stop(); source.disconnect(); } catch (_) {}
+        }, 400);
+        rainNode = null;
+      }
+
+      // Warm Drone (Detuned sine + triangle through lowpass filter)
+      function startDrone() {
+        ensureAudioCtx();
+        if (droneNodes) return;
+
+        const osc1 = audioCtx.createOscillator();
+        const osc2 = audioCtx.createOscillator();
+        osc1.type = "sine";
+        osc2.type = "triangle";
+        osc1.frequency.value = 110;   // A2
+        osc2.frequency.value = 164.81; // E3 (warm fifth)
+
+        const filter = audioCtx.createBiquadFilter();
+        filter.type = "lowpass";
+        filter.frequency.value = 260;
+
+        const droneGain = audioCtx.createGain();
+        droneGain.gain.setValueAtTime(0.001, audioCtx.currentTime);
+        droneGain.gain.exponentialRampToValueAtTime(0.28, audioCtx.currentTime + 0.8);
+
+        osc1.connect(filter);
+        osc2.connect(filter);
+        filter.connect(droneGain);
+        droneGain.connect(masterGain);
+
+        osc1.start();
+        osc2.start();
+        droneNodes = { osc1, osc2, gain: droneGain };
+      }
+
+      function stopDrone() {
+        if (!droneNodes) return;
+        const { osc1, osc2, gain } = droneNodes;
+        const now = audioCtx.currentTime;
+        gain.gain.cancelScheduledValues(now);
+        gain.gain.setValueAtTime(gain.gain.value, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.4);
+        setTimeout(() => {
+          try {
+            osc1.stop(); osc2.stop();
+            osc1.disconnect(); osc2.disconnect();
+          } catch (_) {}
+        }, 450);
+        droneNodes = null;
+      }
+
+      // Gentle Timer Completion Chime
+      function playChime() {
+        try {
+          ensureAudioCtx();
+          const now = audioCtx.currentTime;
+          const notes = [523.25, 659.25, 783.99]; // C5, E5, G5
+          notes.forEach((freq, idx) => {
+            const osc = audioCtx.createOscillator();
+            const g = audioCtx.createGain();
+            osc.type = "sine";
+            osc.frequency.setValueAtTime(freq, now + idx * 0.14);
+
+            g.gain.setValueAtTime(0.001, now + idx * 0.14);
+            g.gain.exponentialRampToValueAtTime(0.18, now + idx * 0.14 + 0.04);
+            g.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.14 + 1.4);
+
+            osc.connect(g);
+            g.connect(audioCtx.destination);
+            osc.start(now + idx * 0.14);
+            osc.stop(now + idx * 0.14 + 1.5);
+          });
+        } catch (_) {}
+      }
+
+      el.rainBtn.addEventListener("click", () => {
+        const isActive = el.rainBtn.classList.toggle("active");
+        el.rainBtn.setAttribute("aria-pressed", String(isActive));
+        if (isActive) startRain();
+        else stopRain();
+      });
+
+      el.droneBtn.addEventListener("click", () => {
+        const isActive = el.droneBtn.classList.toggle("active");
+        el.droneBtn.setAttribute("aria-pressed", String(isActive));
+        if (isActive) startDrone();
+        else stopDrone();
+      });
+
+      el.volumeSlider.addEventListener("input", () => {
+        const val = Number(el.volumeSlider.value);
+        el.volumeLabel.textContent = `${Math.round(val * 100)}%`;
+        if (masterGain && audioCtx) {
+          masterGain.gain.setTargetAtTime(val, audioCtx.currentTime, 0.05);
+        }
+      });
+
+      /* ======================================================================
+         Persistent Task List (localStorage)
+         ====================================================================== */
+      function saveTasks() {
+        try {
+          localStorage.setItem(STORAGE_KEYS.tasks, JSON.stringify(state.tasks));
+          localStorage.setItem(STORAGE_KEYS.activeTaskId, state.activeTaskId || "");
+        } catch (_) {}
+      }
+
+      function loadTasks() {
+        try {
+          state.tasks = JSON.parse(localStorage.getItem(STORAGE_KEYS.tasks) || "[]");
+          state.activeTaskId = localStorage.getItem(STORAGE_KEYS.activeTaskId) || null;
+        } catch (_) {
+          state.tasks = [];
+          state.activeTaskId = null;
+        }
+      }
+
+      function renderActiveTaskLabel() {
+        const active = state.tasks.find((t) => t.id === state.activeTaskId && !t.completed);
+        el.activeTaskLabel.textContent = active ? `• ${active.text}` : "";
+      }
+
+      function renderTasks() {
+        el.taskList.innerHTML = "";
+        const hasCompleted = state.tasks.some((t) => t.completed);
+        el.clearDoneBtn.style.display = hasCompleted ? "inline-block" : "none";
+
+        if (state.tasks.length === 0) {
+          const empty = document.createElement("li");
+          empty.className = "task-empty";
+          empty.textContent = "No tasks yet. Add one above to stay focused.";
+          el.taskList.appendChild(empty);
+          renderActiveTaskLabel();
+          return;
+        }
+
+        state.tasks.forEach((task) => {
+          const li = document.createElement("li");
+          li.className = "task-item";
+          if (task.completed) li.classList.add("completed");
+          if (task.id === state.activeTaskId && !task.completed) li.classList.add("active-task");
+
+          // Highlight active task when clicking row
+          li.addEventListener("click", () => {
+            if (task.completed) return;
+            state.activeTaskId = state.activeTaskId === task.id ? null : task.id;
+            saveTasks();
+            renderTasks();
+          });
+
+          const checkBtn = document.createElement("button");
+          checkBtn.className = "task-check";
+          checkBtn.type = "button";
+          checkBtn.setAttribute("aria-label", task.completed ? "Mark incomplete" : "Mark complete");
+          if (task.completed) {
+            checkBtn.innerHTML = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>`;
+          }
+          checkBtn.addEventListener("click", (e) => {
+            e.stopPropagation();
+            task.completed = !task.completed;
+            if (task.completed && state.activeTaskId === task.id) {
+              state.activeTaskId = null;
+            }
+            saveTasks();
+            renderTasks();
+          });
+
+          const textSpan = document.createElement("span");
+          textSpan.className = "task-text";
+          textSpan.textContent = task.text;
+
+          const delBtn = document.createElement("button");
+          delBtn.className = "task-delete";
+          delBtn.type = "button";
+          delBtn.setAttribute("aria-label", "Delete task");
+          delBtn.innerHTML = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>`;
+          delBtn.addEventListener("click", (e) => {
+            e.stopPropagation();
+            state.tasks = state.tasks.filter((t) => t.id !== task.id);
+            if (state.activeTaskId === task.id) state.activeTaskId = null;
+            saveTasks();
+            renderTasks();
+          });
+
+          li.appendChild(checkBtn);
+          li.appendChild(textSpan);
+          li.appendChild(delBtn);
+          el.taskList.appendChild(li);
+        });
+
+        renderActiveTaskLabel();
+      }
+
+      el.taskForm.addEventListener("submit", (e) => {
+        e.preventDefault();
+        const text = el.taskInput.value.trim();
+        if (!text) return;
+        const newTask = {
+          id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          text,
+          completed: false
+        };
+        state.tasks.unshift(newTask);
+        if (!state.activeTaskId) state.activeTaskId = newTask.id;
+        el.taskInput.value = "";
+        saveTasks();
+        renderTasks();
+      });
+
+      el.clearDoneBtn.addEventListener("click", () => {
+        state.tasks = state.tasks.filter((t) => !t.completed);
+        saveTasks();
+        renderTasks();
+      });
+
+      /* ======================================================================
+         Initialize App
+         ====================================================================== */
+      initTheme();
+      loadSessions();
+      loadTasks();
+      renderTasks();
+      updateTimerUI();
+    })();
+  </script>
+</body>
+</html>
